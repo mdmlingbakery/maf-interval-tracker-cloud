@@ -65,9 +65,9 @@ on:
     # Three independent morning starts. GitHub dropped 4 of 16 crons outright on
     # 30 Aug 2026, so one entry is not enough — but a relay carries the WHOLE day,
     # so any ONE of these landing is a complete day of coverage.
-    - cron: '40 22 * * *'   # 06:40 SGT
-    - cron: '40 0 * * *'    # 08:40 SGT
-    - cron: '40 2 * * *'    # 10:40 SGT
+    - cron: '40 22 * 1-12 *'   # 06:40 SGT
+    - cron: '40 0 * 1-12 *'    # 08:40 SGT
+    - cron: '40 2 * 1-12 *'    # 10:40 SGT
   workflow_dispatch:
     inputs:
       apply:

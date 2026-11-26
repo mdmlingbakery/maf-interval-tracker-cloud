@@ -40,14 +40,14 @@ on:
     # capped at 210 min (WAIT_CAP_MIN), so every entry below sits at 161/151 min — enough
     # headroom for GitHub's 30-90 min cron lag without tripping the cap. Minutes are
     # deliberately off the hour: :00 UTC is GitHub's busiest, laggiest slot.
-    - cron: '50 23 * * *'   # 07:50 SGT start -> target 1030 SGT
-    - cron: '5 1 * * *'     # 09:05 SGT start -> target 1145 SGT
-    - cron: '20 3 * * *'    # 11:20 SGT start -> target 1400 SGT
-    - cron: '20 5 * * *'    # 13:20 SGT start -> target 1600 SGT
-    - cron: '5 7 * * *'     # 15:05 SGT start -> target 1745 SGT
-    - cron: '30 9 * * *'    # 17:30 UTC start -> target 2000 SGT (12:00 UTC)
-    - cron: '0 11 * * *'    # 19:00 UTC start -> target 2130 SGT (13:30 UTC)
-    - cron: '30 12 * * *'   # 20:30 UTC start -> target 2300 SGT (15:00 UTC)
+    - cron: '50 23 * 1-12 *'   # 07:50 SGT start -> target 1030 SGT
+    - cron: '5 1 * 1-12 *'     # 09:05 SGT start -> target 1145 SGT
+    - cron: '20 3 * 1-12 *'    # 11:20 SGT start -> target 1400 SGT
+    - cron: '20 5 * 1-12 *'    # 13:20 SGT start -> target 1600 SGT
+    - cron: '5 7 * 1-12 *'     # 15:05 SGT start -> target 1745 SGT
+    - cron: '30 9 * 1-12 *'    # 17:30 UTC start -> target 2000 SGT (12:00 UTC)
+    - cron: '0 11 * 1-12 *'    # 19:00 UTC start -> target 2130 SGT (13:30 UTC)
+    - cron: '30 12 * 1-12 *'   # 20:30 UTC start -> target 2300 SGT (15:00 UTC)
 
     # ---- SWEEPERS (added 30 Aug 2026) — a SECOND, independent chance at every slot. ----
     # WHY: on Sun 30 Aug 2026, an LLV armed day (R5 close 1 Sep), GitHub simply did not
@@ -72,14 +72,14 @@ on:
     # the run goes red. That is the benign self-protecting abort already seen on run
     # 33263995304 (29 Aug) — it writes nothing and sends nothing. Expect the occasional red
     # run here and do NOT "fix" it by raising the cap; the cap is what stops a 22-hour idle.
-    - cron: '52 2 * * *'    # 10:52 SGT -> sweeps 1030 SGT (02:30 UTC)
-    - cron: '7 4 * * *'     # 12:07 SGT -> sweeps 1145 SGT (03:45 UTC)
-    - cron: '22 6 * * *'    # 14:22 SGT -> sweeps 1400 SGT (06:00 UTC)
-    - cron: '22 8 * * *'    # 16:22 SGT -> sweeps 1600 SGT (08:00 UTC)
-    - cron: '7 10 * * *'    # 18:07 SGT -> sweeps 1745 SGT (09:45 UTC)
-    - cron: '22 12 * * *'   # 20:22 SGT -> sweeps 2000 SGT (12:00 UTC)
-    - cron: '52 13 * * *'   # 21:52 SGT -> sweeps 2130 SGT (13:30 UTC)
-    - cron: '22 15 * * *'   # 23:22 SGT -> sweeps 2300 SGT (15:00 UTC)
+    - cron: '52 2 * 1-12 *'    # 10:52 SGT -> sweeps 1030 SGT (02:30 UTC)
+    - cron: '7 4 * 1-12 *'     # 12:07 SGT -> sweeps 1145 SGT (03:45 UTC)
+    - cron: '22 6 * 1-12 *'    # 14:22 SGT -> sweeps 1400 SGT (06:00 UTC)
+    - cron: '22 8 * 1-12 *'    # 16:22 SGT -> sweeps 1600 SGT (08:00 UTC)
+    - cron: '7 10 * 1-12 *'    # 18:07 SGT -> sweeps 1745 SGT (09:45 UTC)
+    - cron: '22 12 * 1-12 *'   # 20:22 SGT -> sweeps 2000 SGT (12:00 UTC)
+    - cron: '52 13 * 1-12 *'   # 21:52 SGT -> sweeps 2130 SGT (13:30 UTC)
+    - cron: '22 15 * 1-12 *'   # 23:22 SGT -> sweeps 2300 SGT (15:00 UTC)
   workflow_dispatch:
     inputs:
       target:
