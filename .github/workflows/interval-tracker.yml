@@ -140,25 +140,25 @@ jobs:
           # input (blank on a scheduled run) = "nearest slot to now", which after a lagged
           # start is the WRONG rung — so every cron MUST have a matching line.
           case "${{ github.event.schedule }}" in
-            "50 23 * * *") echo "target=1030" >> "$GITHUB_OUTPUT" ;;
-            "5 1 * * *")   echo "target=1145" >> "$GITHUB_OUTPUT" ;;
-            "20 3 * * *")  echo "target=1400" >> "$GITHUB_OUTPUT" ;;
-            "20 5 * * *")  echo "target=1600" >> "$GITHUB_OUTPUT" ;;
-            "5 7 * * *")   echo "target=1745" >> "$GITHUB_OUTPUT" ;;
-            "30 9 * * *")  echo "target=2000" >> "$GITHUB_OUTPUT" ;;
-            "0 11 * * *")  echo "target=2130" >> "$GITHUB_OUTPUT" ;;
-            "30 12 * * *") echo "target=2300" >> "$GITHUB_OUTPUT" ;;
+            "50 23 * 1-12 *") echo "target=1030" >> "$GITHUB_OUTPUT" ;;
+            "5 1 * 1-12 *")   echo "target=1145" >> "$GITHUB_OUTPUT" ;;
+            "20 3 * 1-12 *")  echo "target=1400" >> "$GITHUB_OUTPUT" ;;
+            "20 5 * 1-12 *")  echo "target=1600" >> "$GITHUB_OUTPUT" ;;
+            "5 7 * 1-12 *")   echo "target=1745" >> "$GITHUB_OUTPUT" ;;
+            "30 9 * 1-12 *")  echo "target=2000" >> "$GITHUB_OUTPUT" ;;
+            "0 11 * 1-12 *")  echo "target=2130" >> "$GITHUB_OUTPUT" ;;
+            "30 12 * 1-12 *") echo "target=2300" >> "$GITHUB_OUTPUT" ;;
             # Sweepers (30 Aug 2026) — same targets as the primaries above, fired just AFTER
             # each slot. A sweeper with no arm here would fall through to the blank manual
             # input = "nearest slot to now", which is the WRONG rung; that is why these exist.
-            "52 2 * * *")  echo "target=1030" >> "$GITHUB_OUTPUT" ;;
-            "7 4 * * *")   echo "target=1145" >> "$GITHUB_OUTPUT" ;;
-            "22 6 * * *")  echo "target=1400" >> "$GITHUB_OUTPUT" ;;
-            "22 8 * * *")  echo "target=1600" >> "$GITHUB_OUTPUT" ;;
-            "7 10 * * *")  echo "target=1745" >> "$GITHUB_OUTPUT" ;;
-            "22 12 * * *") echo "target=2000" >> "$GITHUB_OUTPUT" ;;
-            "52 13 * * *") echo "target=2130" >> "$GITHUB_OUTPUT" ;;
-            "22 15 * * *") echo "target=2300" >> "$GITHUB_OUTPUT" ;;
+            "52 2 * 1-12 *")  echo "target=1030" >> "$GITHUB_OUTPUT" ;;
+            "7 4 * 1-12 *")   echo "target=1145" >> "$GITHUB_OUTPUT" ;;
+            "22 6 * 1-12 *")  echo "target=1400" >> "$GITHUB_OUTPUT" ;;
+            "22 8 * 1-12 *")  echo "target=1600" >> "$GITHUB_OUTPUT" ;;
+            "7 10 * 1-12 *")  echo "target=1745" >> "$GITHUB_OUTPUT" ;;
+            "22 12 * 1-12 *") echo "target=2000" >> "$GITHUB_OUTPUT" ;;
+            "52 13 * 1-12 *") echo "target=2130" >> "$GITHUB_OUTPUT" ;;
+            "22 15 * 1-12 *") echo "target=2300" >> "$GITHUB_OUTPUT" ;;
             *)             echo "target=${{ github.event.inputs.target }}" >> "$GITHUB_OUTPUT" ;;
           esac
       - name: Run tracker (MLB, then LLV — order matters, see header)
