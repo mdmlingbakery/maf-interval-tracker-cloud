@@ -57,8 +57,10 @@ function yesterdaysCronLandedToday(curMinSGT) {
   if (process.env.GITHUB_EVENT_NAME !== 'schedule' || !process.env.GITHUB_EVENT_PATH) return null;
   let cron;
   try { cron = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).schedule; } catch (e) { return null; }
-  const m = /^\s*(\d{1,2})\s+(\d{1,2})\s+\*\s+\*\s+\*\s*$/.exec(String(cron || ''));
-  if (!m) return null; // only plain daily "M H * * *" crons are understood; anything else keeps the loud abort
+  // Month may be "*" or "1-12": the schedules were re-saved on 26 Nov 2026 with month "1-12" (same run times), and
+  // a "* * *"-only pattern then stopped matching, so lagged-past-midnight crons went back to red aborts (29-30 Nov).
+  const m = /^\s*(\d{1,2})\s+(\d{1,2})\s+\*\s+(?:\*|1-12)\s+\*\s*$/.exec(String(cron || ''));
+  if (!m) return null; // only plain daily "M H * * *" / "M H * 1-12 *" crons are understood; anything else keeps the loud abort
   const cronSGT = (Number(m[2]) * 60 + Number(m[1]) + SGT_OFFSET_H * 60) % 1440; // same offset nowSGT() uses
   if (curMinSGT >= cronSGT) return null;
   return { cron, sgt: `${String(Math.floor(cronSGT / 60)).padStart(2, '0')}${String(cronSGT % 60).padStart(2, '0')}` };

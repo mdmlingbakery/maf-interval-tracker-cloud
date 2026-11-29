@@ -66,7 +66,10 @@ so only a real scheduled fire exercises them; verify the mapping statically inst
 > non-daily crons, an unreadable event file, and a TODAY cron that somehow exceeds the cap (a real config bug).
 > Do not widen the skip to "any schedule run over the cap" — a relay run from yesterday sleeping into today must
 > not silently swallow today's rung, and only the cron-later-than-now test separates the two. Unit test (extracts
-> the function, never requires the engine, 11 cases): `node test-lag-skip.js tracker.js`.
+> the function, never requires the engine, 15 cases): `node test-lag-skip.js tracker.js`.
+> **The cron pattern accepts month `*` or `1-12` only.** The 26 Nov 2026 re-save wrote every month as `1-12` and the
+> old `* * *`-only pattern silently stopped matching, so the red lag emails came back (29-30 Nov). If the cron strings
+> are ever re-saved in another form, update the regex and add a test case in the same commit.
 
 ## Test-dispatching this workflow (read before picking a `target`)
 - **Leave `target` BLANK for a smoke test.** Blank means "nearest slot to now", which skips
