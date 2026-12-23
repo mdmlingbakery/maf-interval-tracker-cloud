@@ -71,6 +71,12 @@ so only a real scheduled fire exercises them; verify the mapping statically inst
 > old `* * *`-only pattern silently stopped matching, so the red lag emails came back (29-30 Nov). If the cron strings
 > are ever re-saved in another form, update the regex and add a test case in the same commit.
 
+> **⚠ SINCE 23 DEC 2026 A FAILED ALERT IS RE-SENT.** On 22 Dec the 2000 rung was written, the network dropped, and
+> both backups then read "already filled TODAY", so that message was never sent. A failure after the write now stores
+> `alert:'failed'` in the fill-stamp and exits 75. `run-rungs.sh` re-runs that rung once after 90s, and any backup
+> landing within the slot tolerance (35 min) also sends it, from the sheet's numbers, without refilling the row.
+> Test (all network faked): `node test-alert-resend.js`.
+
 ## Test-dispatching this workflow (read before picking a `target`)
 - **Leave `target` BLANK for a smoke test.** Blank means "nearest slot to now", which skips
   the idle loop entirely and finishes in ~30s — the fast way to prove a code change runs in

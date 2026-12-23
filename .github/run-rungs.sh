@@ -88,12 +88,24 @@ for slot in $SLOTS; do
     key_ck="${brand}_WC_CONSUMER_KEY"
     key_cs="${brand}_WC_CONSUMER_SECRET"
     echo "::group::$season $brand $slot"
+    run_rung() {
     SEASON="$season" BRAND="$brand" \
       META_ACCESS_TOKEN="${!key_meta}" \
       WC_CONSUMER_KEY="${!key_ck}" \
       WC_CONSUMER_SECRET="${!key_cs}" \
       node tracker.js $ARGS --target="$slot"
+    }
+    run_rung
     rc=$?
+    # 75 = row written, Telegram alert not sent. Run the rung once more: tracker.js sends only the owed alert,
+    # or exits quietly if a backup run already did. Any other failure is NOT retried here, because two runs
+    # filling the same empty row at once is the 1 Sep duplicate-alert race.
+    if [ "$rc" -eq 75 ]; then
+      echo "alert for $slot not sent — trying once more in ${ALERT_RETRY_SEC:-90}s"
+      sleep "${ALERT_RETRY_SEC:-90}"
+      run_rung
+      rc=$?
+    fi
     echo "::endgroup::"
     echo "$season $brand $slot exit=$rc"
     [ $rc -ne 0 ] && rc_total=1

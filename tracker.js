@@ -176,8 +176,9 @@ async function jget(url, opts) {
     let r, t;
     try { r = await fetch(url, opts); t = await r.text(); }
     catch (e) {
-      if (attempt >= RETRY_DELAYS_MS.length) throw e;
-      console.log(`   .. network error (${e.message}) — retry in ${RETRY_DELAYS_MS[attempt] / 1000}s`);
+      const host = new URL(url).host; // host only: the URLs carry tokens and this repo's logs are public
+      if (attempt >= RETRY_DELAYS_MS.length) throw new Error(`${e.message} [${host}]`, { cause: e.cause });
+      console.log(`   .. network error (${e.message}, ${host}) — retry in ${RETRY_DELAYS_MS[attempt] / 1000}s`);
       await sleep(RETRY_DELAYS_MS[attempt]); continue;
     }
     if (r.status >= 500 && attempt < RETRY_DELAYS_MS.length) {
@@ -342,10 +343,10 @@ async function readFillStamp() {
       .map((m) => m.developerMetadata || {})
       .find((m) => Number(((m.location || {}).sheetId) || -1) === Number(CFG.gid));
     if (!hit) return { state: 'MISSING' };
-    let date = String(hit.metadataValue || '');
-    try { const p = JSON.parse(date); if (p && p.d) date = String(p.d); } catch { /* plain date string */ }
+    let date = String(hit.metadataValue || ''), slot = '', alert = '';
+    try { const p = JSON.parse(date); if (p && p.d) { date = String(p.d); slot = String(p.slot || ''); alert = String(p.alert || ''); } } catch { /* plain date string */ }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { state: 'MISSING', raw: hit.metadataValue, id: hit.metadataId };
-    return { state: date === todaySGT() ? 'TODAY' : 'STALE', date, id: hit.metadataId };
+    return { state: date === todaySGT() ? 'TODAY' : 'STALE', date, slot, alert, id: hit.metadataId };
   } catch (e) {
     console.log(`  .. fill-stamp read failed (${e.message}) — treating as MISSING`);
     return { state: 'MISSING' };
@@ -354,8 +355,8 @@ async function readFillStamp() {
 // Written AFTER a successful fill. A failure here must never fail the run — the sheet is
 // already written and the alert already sent; the cost of a missing stamp is one extra
 // duplicate fill, not a lost day.
-async function writeFillStamp(dateISO, slotRaw, existingId) {
-  const value = JSON.stringify({ d: dateISO, slot: String(slotRaw || ''), by: process.env.GITHUB_ACTIONS ? 'cloud' : 'laptop' });
+async function writeFillStamp(dateISO, slotRaw, existingId, alert) {
+  const value = JSON.stringify({ d: dateISO, slot: String(slotRaw || ''), by: process.env.GITHUB_ACTIONS ? 'cloud' : 'laptop', ...(alert ? { alert } : {}) });
   const md = { metadataKey: STAMP_KEY, metadataValue: value, location: { sheetId: Number(CFG.gid) }, visibility: 'DOCUMENT' };
   const requests = existingId
     ? [{ updateDeveloperMetadata: { dataFilters: [{ developerMetadataLookup: { metadataId: Number(existingId) } }], developerMetadata: { ...md, metadataId: Number(existingId) }, fields: 'metadataValue' } }]
@@ -371,6 +372,24 @@ async function writeFillStamp(dateISO, slotRaw, existingId) {
     return true;
   } catch (e) { console.log(`  !! fill-stamp write failed (${e.message}) — fill itself is fine`); return false; }
 }
+
+// ---- alert state, kept in the same stamp (23 Dec 2026) ----
+// WHY: on 22 Dec 2026 the 2000 rung was written, then the network dropped before the alert went out. The row was
+// filled, so both backup relay runs read "already filled TODAY" and exited: the 8pm message was never sent.
+// A failure after the write now records alert:'failed'. The next --skip-if-filled run on that rung sends the
+// message from the sheet's numbers and does NOT refill the row. 'resending' is the claim that keeps two backups
+// from both sending; 'sent' closes it. No alert field = the normal case.
+// Re-reads first: a later rung may own the stamp by now, and its state must not be overwritten.
+async function markAlert(dateISO, slotRaw, alert) {
+  const cur = await readFillStamp();
+  if (cur.state !== 'TODAY' || !cur.id || Number(cur.slot) !== Number(slotRaw)) {
+    console.log(`  !! alert state "${alert}" not recorded for slot ${slotRaw} (the stamp is unreadable or belongs to another slot)`);
+    return false;
+  }
+  return writeFillStamp(dateISO, slotRaw, cur.id, alert);
+}
+// Exit code for "row written, alert not sent". run-rungs.sh re-runs the rung once on this code and no other.
+const EXIT_ALERT_FAILED = 75;
 
 // ---- Telegram ----
 async function telegramDiscoverChat() {
@@ -771,14 +790,19 @@ const main = async () => {
     + ` [last fill: ${stamp.state === 'MISSING' ? 'unknown' : stamp.date}${staleDay ? ' — STALE, this is a new day' : ''}]`
     + `${needsDayClear ? ' [will clear I2:K16]' : ''}`);
 
+  let resend = false; // row already filled today, only its alert is owed (see markAlert)
   if (SKIP_IF_FILLED) {
     const v = ((await sheetGet(`I${slot.row}`, 'UNFORMATTED_VALUE'))[0] || [])[0];
     const filled = v !== '' && v != null && Number.isFinite(parseFloat(v));
-    if (filled && stamp.state === 'TODAY') {
+    if (filled && stamp.state === 'TODAY' && APPLY && !NO_ALERT && stamp.alert === 'failed' && Number(stamp.slot) === Number(slot.raw)) {
+      console.log(`  slot ${slot.raw} is filled (I${slot.row}=${v}) but its alert FAILED to send — sending it now, sheet left as is.`);
+      if (!(await markAlert(today, slot.raw, 'resending'))) throw new Error('could not claim the unsent alert — not sending, to avoid duplicates');
+      resend = true;
+    } else if (filled && stamp.state === 'TODAY') {
       console.log(`  slot ${slot.raw} already filled TODAY (I${slot.row}=${v}) — the laptop run got it; exiting.`);
       return;
     }
-    if (filled) {
+    if (filled && !resend) {
       // The 10 Aug 2026 failure: this used to exit here and lose the whole day.
       console.log(`  slot ${slot.raw} looks filled (I${slot.row}=${v}) but the last fill was `
         + `${stamp.state === 'MISSING' ? 'not recorded' : stamp.date} — NOT today's data, so filling it.`);
@@ -786,15 +810,18 @@ const main = async () => {
   }
 
   // ---- pull all three sources ----
-  const [meta, budgets, wc] = await Promise.all([metaSpendToday(), metaBudgets(), wcToday()]);
+  // (a resend reports the numbers already on the sheet, so it reads none of them)
+  const [meta, budgets, wc] = resend ? [] : await Promise.all([metaSpendToday(), metaBudgets(), wcToday()]);
+  if (!resend) {
   console.log(`  Meta ${CAMPAIGN_MATCH} spend today: $${meta.spend.toFixed(2)}  (${meta.names.join(', ') || 'no campaigns'})`);
   console.log(`  Budgets: total $${budgets.total.toFixed(0)}, purchase $${budgets.purchase.toFixed(0)}  (${budgets.lines.join(' | ')})`);
   console.log(`  WooCommerce today: $${wc.sales.toFixed(2)} across ${wc.orders} paid orders`);
+  }
 
   if (!APPLY) { console.log('\nDRY-RUN — nothing written. Add --apply to write + alert.'); return; }
 
   // ---- write ----
-  if (needsDayClear) {
+  if (needsDayClear && !resend) {
     // new day: yesterday's numbers must not mix in — snapshot them to the log, then clear.
     // B:H of the row being filled are also cleared: it is the day's first fill, so there is
     // no previous interval to measure (the first row's B:H
@@ -823,7 +850,7 @@ const main = async () => {
   // pre-insert row (Sheets keeps cell refs, not "row above me"). Also repoints across
   // skipped (empty) slots. Fix here so the fill always measures the right interval.
   const writes = [];
-  if (prevSlot) {
+  if (prevSlot && !resend) {
     const r = slot.row, p = prevSlot.row;
     const f = (await sheetGet(`B${r}:M${r}`, 'FORMULA'))[0] || [];
     const bRef = String(f[0] || '').replace(/\s/g, '');
@@ -839,6 +866,7 @@ const main = async () => {
     if (!String(f[10] || '')) writes.push({ range: `L${r}:M${r}`, values: [[`=SUM(I${r}/J${r})`, `=J${r}/K${r}`]] });
   }
 
+  if (!resend) {
   writes.push(
     { range: `I${slot.row}:K${slot.row}`, values: [[Number(meta.spend.toFixed(2)), Number(wc.sales.toFixed(2)), wc.orders]] },
     { range: `B${anchor}:B${anchor + 1}`, values: [[Number(budgets.total.toFixed(2))], [Number(budgets.purchase.toFixed(2))]] },
@@ -848,7 +876,10 @@ const main = async () => {
   // Record WHICH DAY the tab now holds, so the next run (either copy) can tell today's
   // numbers from yesterday's. Best-effort: never fails the run.
   await writeFillStamp(today, slot.raw, stamp.id);
+  }
 
+  // From here the row is on the sheet: any failure up to the text alert is "alert owed", not "rung missed".
+  try {
   // ---- read back the computed sheet for the alert ----
   const grid = await sheetGet(`A1:M${anchor - 1}`);
   const decision = await sheetGet(`A${anchor}:B${anchor + 13}`);
@@ -909,6 +940,7 @@ const main = async () => {
   if (NO_ALERT) console.log('  [--no-alert] message that WOULD have been sent:\n' + lines.join('\n').replace(/^/gm, '    | '));
   const sent = NO_ALERT ? false : await telegramSend(lines.join('\n'));
   console.log(`  -> Telegram ${sent ? 'sent' : 'NOT sent'}`);
+  if (resend) await markAlert(today, slot.raw, sent ? 'sent' : 'failed');
 
   // ---- screenshots: the ladder table + the decision block, as photos ----
   // Ranges are derived, not hardcoded: the ladder shot stops at the last time row in
@@ -923,13 +955,21 @@ const main = async () => {
       console.log('  -> Telegram screenshots sent (2)');
     } catch (e) { console.log('  !! screenshots failed (alert already sent): ' + e.message); }
   }
+  } catch (e) {
+    if (!NO_ALERT) {
+      const marked = await markAlert(today, slot.raw, 'failed');
+      console.log(`  !! slot ${slot.raw} is on the sheet but its alert was NOT sent${marked ? ' — recorded, the next run on this slot will send it' : ''}`);
+      if (marked) e.exitCode = EXIT_ALERT_FAILED;
+    }
+    throw e;
+  }
 };
 
 // Run when invoked directly; export the pure helpers when required, so the decision-block
 // guard can be unit-tested without executing the tracker (which writes the live sheet and
 // posts to Telegram). Never `require()` this file expecting it to run.
 if (require.main === module) {
-  main().catch((e) => { console.error('FATAL:', e.message); process.exit(1); });
+  main().catch((e) => { console.error('FATAL:', e.message + (e.cause ? ` (${e.cause.code || e.cause.message})` : '')); process.exit(e.exitCode || 1); });
 } else {
   module.exports = { decisionBlockProblems, decisionWarningLines };
 }
